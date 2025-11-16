@@ -3,11 +3,14 @@ package main
 import (
 	"bufio"
 	"bytes"
+	"fmt"
 	"log"
 	"net"
+	"os/user"
 	"strings"
 
 	"github.com/tidwall/redcon"
+	"golang.org/x/sys/unix"
 )
 
 type Handler struct {
@@ -66,6 +69,7 @@ func (m *Handler) ServeRESP(conn redcon.Conn, cmd redcon.Command) {
 	if len(response) > 0 && response[0] != '-' {
 		if command == "AUTH" && len(cmd.Args) == 3 {
 			context.username = string(cmd.Args[1])
+			log.Printf("Setting username from AUTH: %s", context.username)
 			conn.SetContext(context)
 		} else if command == "SUBSCRIBE" || command == "PSUBSCRIBE" {
 			// this will detach connection from this loop
@@ -87,9 +91,28 @@ func (m *Handler) AcceptConn(conn redcon.Conn) bool {
 		return false
 	}
 
+	// Get username from socket (if applies)
+	nc := conn.NetConn()
+	username := "default"
+
+	if uc, ok := nc.(*net.UnixConn); ok {
+		raw, _ := uc.SyscallConn()
+		raw.Control(func(fd uintptr) {
+			ucred, err := unix.GetsockoptUcred(int(fd), unix.SOL_SOCKET, unix.SO_PEERCRED)
+			if err == nil {
+				uid := ucred.Uid
+				usr, err := user.LookupId(fmt.Sprint(uid))
+				if err == nil {
+					username = usr.Username
+					// log.Printf("Found username through socket: %s", username)
+				}
+			}
+		})
+	}
+
 	conn.SetContext(HandlerContext{
 		upstreamConn: redisConn,
-		username:     "default", // TODO: Fetch username dynamically
+		username:     username,
 	})
 	return true
 }

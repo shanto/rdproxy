@@ -2,6 +2,7 @@ package main
 
 import (
 	"log"
+	"strings"
 
 	"github.com/kelseyhightower/envconfig"
 	"github.com/tidwall/redcon"
@@ -15,10 +16,16 @@ func main() {
 	}
 
 	handler := NewHandler(s)
+	netMode := "tcp"
 
 	log.Printf("started server at %s", s.Listen)
 
-	err = redcon.ListenAndServe(s.Listen,
+	if strings.HasPrefix(s.Listen, "/") {
+		netMode = "unix"
+	}
+
+	err = redcon.ListenAndServeNetwork(
+		netMode, s.Listen,
 		handler.ServeRESP,
 		handler.AcceptConn,
 		handler.ClosedConn,
