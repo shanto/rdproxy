@@ -51,6 +51,7 @@ var emulatedCommands = map[string]emulateFunc{
 	"FLUSHDB":   emulateFlush,
 	"DBSIZE":    emulateDBSize,
 	"RANDOMKEY": emulateRandomKey,
+	"PUBSUB":    emulatePubSub,
 }
 
 // commandPolicy classifies an incoming command. Unknown commands are denied.

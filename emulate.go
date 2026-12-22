@@ -169,3 +169,77 @@ func emulateRandomKey(ctx *HandlerContext, conn redcon.Conn, args [][]byte) erro
 	conn.WriteBulk(chosen[len(prefix):])
 	return nil
 }
+
+func emulatePubSub(ctx *HandlerContext, conn redcon.Conn, args [][]byte) error {
+	if len(args) < 2 {
+		conn.WriteError("ERR wrong number of arguments for 'pubsub' command")
+		return nil
+	}
+	sub := strings.ToUpper(string(args[1]))
+	prefix := tenantPrefix(ctx)
+
+	switch sub {
+	case "CHANNELS", "SHARDCHANNELS":
+		pattern := ""
+		if len(args) > 2 {
+			pattern = string(args[2])
+		}
+		match := escapeGlob(string(prefix)) + pattern
+		if pattern == "" {
+			match += "*"
+		}
+		v, err := ctx.upstreamValue([][]byte{[]byte("PUBSUB"), []byte(sub), []byte(match)})
+		if err != nil {
+			return err
+		}
+		if err := checkUpstreamError(v); err != nil {
+			return err
+		}
+		if v.typ != '*' {
+			return readerError("malformed PUBSUB reply")
+		}
+		out := make([][]byte, 0, len(v.array))
+		for _, e := range v.array {
+			if e.typ == '$' && bytes.HasPrefix(e.str, prefix) {
+				out = append(out, e.str[len(prefix):])
+			}
+		}
+		conn.WriteArray(len(out))
+		for _, ch := range out {
+			conn.WriteBulk(ch)
+		}
+		return nil
+	case "NUMSUB", "SHARDNUMSUB":
+		cmdArgs := make([][]byte, 0, len(args))
+		cmdArgs = append(cmdArgs, []byte("PUBSUB"), []byte(sub))
+		for _, ch := range args[2:] {
+			cmdArgs = append(cmdArgs, append(append([]byte{}, prefix...), ch...))
+		}
+		v, err := ctx.upstreamValue(cmdArgs)
+		if err != nil {
+			return err
+		}
+		if err := checkUpstreamError(v); err != nil {
+			return err
+		}
+		if v.typ != '*' || len(v.array)%2 != 0 {
+			return readerError("malformed PUBSUB reply")
+		}
+		conn.WriteArray(len(v.array))
+		for i := 0; i < len(v.array); i += 2 {
+			name := v.array[i].str
+			if bytes.HasPrefix(name, prefix) {
+				name = name[len(prefix):]
+			}
+			conn.WriteBulk(name)
+			conn.WriteInt64(v.array[i+1].integer)
+		}
+		return nil
+	case "NUMPAT":
+		conn.WriteError("NOPERM PUBSUB NUMPAT is not supported by rdproxy")
+		return nil
+	default:
+		conn.WriteError("ERR unknown PUBSUB subcommand '" + sub + "'")
+		return nil
+	}
+}
