@@ -1,0 +1,21 @@
+[Unit]
+Description=The ACL proxy compat for redis
+After=network-online.target remote-fs.target nss-lookup.target valkey-server.service
+Wants=network-online.target
+Requires=valkey-server.service
+PartOf=valkey-server.service
+
+[Service]
+Type=simple
+EnvironmentFile=/etc/valkey/rdproxy.conf
+ExecStart=/usr/bin/rdproxy
+RuntimeDirectory=redis
+RuntimeDirectoryMode=0755
+ExecStartPost=/bin/sh -c 'sleep 0.5; chmod 0666 /run/redis/*.sock'
+User=valkey
+TimeoutStopSec=5
+Restart=always
+RestartSec=10s
+
+[Install]
+WantedBy=multi-user.target

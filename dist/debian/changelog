@@ -1,0 +1,5 @@
+rdproxy (0.3.2-1) unstable; urgency=medium
+
+  * Initial Debian packaging.
+
+ -- Shaan <mail@shaan.icu>  Tue, 22 Dec 2026 02:02:36 +0000

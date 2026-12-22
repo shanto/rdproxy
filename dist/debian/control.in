@@ -1,0 +1,14 @@
+Package: rdproxy
+Version: @VERSION@
+Architecture: @ARCH@
+Installed-Size: @INSTALLED_SIZE@
+Maintainer: Shaan <mail@shaan.icu>
+Depends: valkey-server
+Section: net
+Priority: optional
+Homepage: https://github.com/domcloud/rdproxy
+Description: Redis ACL compatibility proxy
+ rdproxy is a lightweight proxy for Redis and Valkey that prefixes keys with
+ the authenticated ACL username before forwarding commands upstream, then
+ strips the prefix from replies. This makes a shared Redis instance appear
+ dedicated to each tenant without requiring upstream ACL key patterns.
