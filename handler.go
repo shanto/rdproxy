@@ -73,17 +73,19 @@ func (m *Handler) ServeRESP(conn redcon.Conn, cmd redcon.Command) {
 			context.username = string(cmd.Args[1])
 			log.Printf("Setting username from AUTH: %s", context.username)
 			conn.SetContext(context)
-		} else if command == "SUBSCRIBE" || command == "PSUBSCRIBE" {
-			// this will detach connection from this loop
-			context.detached = true
-			conn.SetContext(context)
-			dconn := conn.Detach()
-			go m.subscriptionLoop(dconn, upConn)
 		}
 	}
 
 	// Send response back to client
 	conn.WriteRaw(response)
+
+	if len(response) > 0 && response[0] != '-' && (command == "SUBSCRIBE" || command == "PSUBSCRIBE") {
+		// this will detach connection from this loop
+		context.detached = true
+		conn.SetContext(context)
+		dconn := conn.Detach()
+		go m.subscriptionLoop(dconn, upConn)
+	}
 }
 
 func detectSocketUsername(nc net.Conn) (string, error) {
@@ -172,6 +174,7 @@ func (m *Handler) ClosedConn(conn redcon.Conn, err error) {
 
 func (m *Handler) subscriptionLoop(conn redcon.DetachedConn, upConn net.Conn) {
 	defer conn.Close()
+	defer upConn.Close()
 	context, ok := conn.Context().(HandlerContext)
 	if !ok || context.upstreamConn == nil {
 		conn.Close()
