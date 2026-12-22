@@ -201,11 +201,12 @@ func (m *Handler) subscriptionLoop(conn redcon.DetachedConn, upConn net.Conn) {
 		}
 	})()
 
+	br := bufio.NewReader(upConn)
 	for {
 		conn.Flush()
 
 		var b bytes.Buffer
-		reader := newRespReader(bufio.NewReader(upConn), &b, nil)
+		reader := newRespReader(br, &b, nil)
 		if err := reader.ReadReply(); err != nil {
 			log.Printf("Error reading subscription response: %v", err)
 			conn.Close()
