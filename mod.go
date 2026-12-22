@@ -54,7 +54,7 @@ var namespacedCommands = map[string]string{
 	"SDIFF": ModifyAll, "SDIFFSTORE": ModifyAll, "SET": ModifyFirst, "SETBIT": ModifyFirst,
 	"SETEX": ModifyFirst, "SETNX": ModifyFirst, "SETRANGE": ModifyFirst, "SINTER": ModifyAll,
 	"SINTERSTORE": ModifyAll, "SISMEMBER": ModifyFirst, "SMEMBERS": ModifyFirst,
-	"SMISMEMBER": ModifyFirst, "SMOVE": ModifyExcludeLast, "SORT": ModifySort, "SPOP": ModifyFirst,
+	"SMISMEMBER": ModifyFirst, "SMOVE": ModifyFirstTwo, "SORT": ModifySort, "SPOP": ModifyFirst,
 	"SRANDMEMBER": ModifyFirst, "SREM": ModifyFirst, "SSCAN": ModifyFirst, "SSCAN_EACH": ModifyFirst,
 	"STRLEN": ModifyFirst, "SUBSCRIBE": ModifyAll, "SUNION": ModifyAll, "SUNIONSTORE": ModifyAll,
 	"TTL": ModifyFirst, "TYPE": ModifyFirst, "UNLINK": ModifyAll, "UNSUBSCRIBE": ModifyAll,
