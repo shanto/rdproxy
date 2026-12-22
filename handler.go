@@ -6,7 +6,9 @@ import (
 	"fmt"
 	"log"
 	"net"
+	"os/exec"
 	"os/user"
+	"strconv"
 	"strings"
 
 	"github.com/tidwall/redcon"
@@ -84,6 +86,62 @@ func (m *Handler) ServeRESP(conn redcon.Conn, cmd redcon.Command) {
 	conn.WriteRaw(response)
 }
 
+func detectSocketUsername(nc net.Conn) (string, error) {
+	uc, ok := nc.(*net.UnixConn)
+	if !ok {
+		return "default", nil
+	}
+
+	raw, err := uc.SyscallConn()
+	if err != nil {
+		return "default", fmt.Errorf("syscall conn: %w", err)
+	}
+
+	var uid uint32
+	var credErr error
+	if err := raw.Control(func(fd uintptr) {
+		ucred, err := unix.GetsockoptUcred(int(fd), unix.SOL_SOCKET, unix.SO_PEERCRED)
+		if err != nil {
+			credErr = err
+			return
+		}
+		uid = ucred.Uid
+	}); err != nil {
+		return "default", fmt.Errorf("control: %w", err)
+	}
+	if credErr != nil {
+		return "default", fmt.Errorf("SO_PEERCRED: %w", credErr)
+	}
+
+	username, err := lookupUsername(uid)
+	if err != nil {
+		return "default", fmt.Errorf("uid %d: %w", uid, err)
+	}
+	return username, nil
+}
+
+func lookupUsername(uid uint32) (string, error) {
+	id := strconv.FormatUint(uint64(uid), 10)
+	usr, err := user.LookupId(id)
+	if err == nil {
+		return usr.Username, nil
+	}
+	lookupErr := err
+
+	// Static (CGO_ENABLED=0) builds parse /etc/passwd directly and ignore NSS.
+	// Fall back to getent, which uses the system NSS configuration.
+	if path, pathErr := exec.LookPath("getent"); pathErr == nil {
+		out, cmdErr := exec.Command(path, "passwd", id).Output()
+		if cmdErr == nil {
+			name, _, _ := strings.Cut(strings.TrimSpace(string(out)), ":")
+			if name != "" {
+				return name, nil
+			}
+		}
+	}
+	return "", lookupErr
+}
+
 func (m *Handler) AcceptConn(conn redcon.Conn) bool {
 	redisConn, err := net.Dial(m.netMode, m.config.UpstreamRedis)
 	if err != nil {
@@ -92,22 +150,9 @@ func (m *Handler) AcceptConn(conn redcon.Conn) bool {
 	}
 
 	// Get username from socket (if applies)
-	nc := conn.NetConn()
-	username := "default"
-
-	if uc, ok := nc.(*net.UnixConn); ok {
-		raw, _ := uc.SyscallConn()
-		raw.Control(func(fd uintptr) {
-			ucred, err := unix.GetsockoptUcred(int(fd), unix.SOL_SOCKET, unix.SO_PEERCRED)
-			if err == nil {
-				uid := ucred.Uid
-				usr, err := user.LookupId(fmt.Sprint(uid))
-				if err == nil {
-					username = usr.Username
-					// log.Printf("Found username through socket: %s", username)
-				}
-			}
-		})
+	username, err := detectSocketUsername(conn.NetConn())
+	if err != nil {
+		log.Printf("Failed to detect username from socket: %v", err)
 	}
 
 	conn.SetContext(HandlerContext{

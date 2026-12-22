@@ -46,6 +46,8 @@ Let's assume this software runs on port 6479 while the upstream Redis is on port
 
 When you call `GET foo:bar` to port 6479, without any `AUTH` command, it will send `GET default:foo:bar` to upstream Redis, since the current user is `default`. Let's notate this as `|GET foo:bar| > |GET default:foo:bar|`.
 
+When listening on a Unix socket, the initial username is instead resolved from the connecting client's UID using `SO_PEERCRED` (with a `getent` fallback for NSS-backed users), so local clients are isolated per system user without needing `AUTH`. TCP clients keep the `default` username.
+
 This is how it works when it executed serially:
 
 ```sh
