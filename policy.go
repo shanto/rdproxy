@@ -49,6 +49,7 @@ var allowedClientSubcommands = map[string]bool{
 var emulatedCommands = map[string]emulateFunc{
 	"FLUSHALL": emulateFlush,
 	"FLUSHDB":  emulateFlush,
+	"DBSIZE":   emulateDBSize,
 }
 
 // commandPolicy classifies an incoming command. Unknown commands are denied.

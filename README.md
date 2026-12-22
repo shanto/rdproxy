@@ -73,6 +73,7 @@ Key-bearing commands are namespaced using the prefix described above. Commands t
 - **Pass-through**: `PING`, `ECHO`, `QUIT`, `COMMAND`, `TIME`, `ROLE`, `READONLY`, `READWRITE`, `ASKING`, `SELECT`, `MULTI`, `EXEC`, `DISCARD`, `UNWATCH`, `HELLO` (RESP2 only), and the connection-local `CLIENT` subcommands (`SETNAME`, `GETNAME`, `SETINFO`, `ID`, `INFO`).
 - **Translated**: commands that are rewritten into tenant-scoped operations against upstream Redis:
   - `FLUSHALL`, `FLUSHDB`: translated to a `SCAN` + `UNLINK` loop over the tenant's keys only.
+  - `DBSIZE`: counted with a `SCAN` over the tenant's keys (O(N)).
 - **Denied**: everything else, including `CONFIG`, `SCRIPT`, `FUNCTION`, `ACL`, `DEBUG`, `MONITOR`, `SHUTDOWN`, `REPLICAOF`, `CLUSTER`, `SWAPDB`, server persistence commands, and any unknown command. Denied commands return a `NOPERM` error without reaching upstream.
 
 Translated commands are also rejected inside `MULTI` blocks, because they need multiple upstream round-trips and cannot be queued atomically by the proxy.

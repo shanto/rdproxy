@@ -123,3 +123,20 @@ func emulateFlush(ctx *HandlerContext, conn redcon.Conn, args [][]byte) error {
 	conn.WriteString("+OK\r\n")
 	return nil
 }
+
+func emulateDBSize(ctx *HandlerContext, conn redcon.Conn, args [][]byte) error {
+	if len(args) != 1 {
+		conn.WriteError("ERR wrong number of arguments for 'dbsize' command")
+		return nil
+	}
+	count := 0
+	err := scanTenantKeys(ctx, 1000, func(keys [][]byte) error {
+		count += len(keys)
+		return nil
+	})
+	if err != nil {
+		return err
+	}
+	conn.WriteInt64(int64(count))
+	return nil
+}
