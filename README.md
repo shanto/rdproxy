@@ -7,7 +7,7 @@ This is a redis proxy to make ACL more convenient. It prefixes keys with the ACL
 This also described in https://github.com/domcloud/container/ ...
 
 ```sh
-RDPROXY=rdproxy-linux-$( [ "$(uname -m)" = "aarch64" ] && echo "arm64" || echo "amd64" )
+RDPROXY=rdproxy-0.3.2-$( [ "$(uname -m)" = "aarch64" ] && echo "arm64" || echo "amd64" )
 if ! command -v rdproxy &> /dev/null; then
   curl -sSLO https://github.com/domcloud/rdproxy/releases/download/v0.3.2/$RDPROXY.tar.gz
   tar -xf $RDPROXY.tar.gz && mv -f $RDPROXY /usr/local/bin/rdproxy && rm -rf $RDPROXY*

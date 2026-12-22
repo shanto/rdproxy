@@ -7,51 +7,53 @@ on:
         description: 'Release version'
         required: true
 
+permissions:
+  contents: write
+
 jobs:
   build:
     name: Build and Release
     runs-on: ubuntu-latest
     steps:
     - name: Set up Go
-      uses: actions/setup-go@v4
+      uses: actions/setup-go@v5
       with:
-        go-version: '1.24' 
+        go-version: '1.24'
 
     - name: Check out code
       uses: actions/checkout@v4
 
-    - name: Build Binary
-      run: make build-ci
-
-    - name: Create Release
-      id: create_release
-      uses: actions/create-release@v1
+    - name: Build release artifacts
+      id: build
       env:
-        GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-      with:
-        tag_name: ${{ github.event.inputs.version }}
-        release_name: Release ${{ github.event.inputs.version }}
-        draft: false
-        prerelease: false
+        RELEASE_VERSION: ${{ github.event.inputs.version }}
+      run: |
+        version="${RELEASE_VERSION#v}"
+        deb_version="$version"
+        case "$deb_version" in
+          *-*) ;;
+          *) deb_version="${deb_version}-1" ;;
+        esac
+        echo "version=$version" >> "$GITHUB_OUTPUT"
 
-    - name: Upload Release Asset AMD64
-      id: upload-release-asset-amd64
-      uses: actions/upload-release-asset@v1
-      env:
-        GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-      with:
-        upload_url: ${{ steps.create_release.outputs.upload_url }}
-        asset_path: ./build/rdproxy-linux-amd64.tar.gz
-        asset_name: rdproxy-linux-amd64.tar.gz
-        asset_content_type: application/octet-stream
+        rm -rf dist/release
+        mkdir -p build dist/release
+        for arch in amd64 arm64; do
+          GOOS=linux GOARCH="$arch" go build -trimpath -ldflags="-s -w" \
+            -o "build/rdproxy-${version}-${arch}" .
+          tar -C build -czf "dist/release/rdproxy-${version}-${arch}.tar.gz" \
+            "rdproxy-${version}-${arch}"
+          VERSION="$deb_version" GOARCH="$arch" ./dist/debian/build-deb.sh
+          mv "dist/rdproxy_${deb_version}_${arch}.deb" \
+            "dist/release/rdproxy-${version}-${arch}.deb"
+        done
 
-    - name: Upload Release Asset ARM64
-      id: upload-release-asset-arm64
-      uses: actions/upload-release-asset@v1
+    - name: Publish release
       env:
-        GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-      with:
-        upload_url: ${{ steps.create_release.outputs.upload_url }}
-        asset_path: ./build/rdproxy-linux-arm64.tar.gz
-        asset_name: rdproxy-linux-arm64.tar.gz
-        asset_content_type: application/octet-stream
+        GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        TAG: ${{ github.event.inputs.version }}
+      run: |
+        gh release create "$TAG" \
+          --title "Release $TAG" \
+          --generate-notes \
+          dist/release/*
