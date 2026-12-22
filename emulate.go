@@ -1,6 +1,20 @@
 package main
 
-import "github.com/tidwall/redcon"
+import (
+	"bytes"
+	"strconv"
+	"strings"
+
+	"github.com/tidwall/redcon"
+)
+
+// upstreamError is a Redis error reply that should be forwarded to the client
+// without closing the upstream connection.
+type upstreamError struct {
+	msg string
+}
+
+func (e *upstreamError) Error() string { return e.msg }
 
 // emulateFunc translates a non-prefix command into tenant-scoped upstream
 // commands and writes the corresponding reply to conn.
@@ -26,4 +40,86 @@ func relayUpstreamError(conn redcon.Conn, v respValue) bool {
 		return true
 	}
 	return false
+}
+
+func checkUpstreamError(v respValue) error {
+	if v.typ == '-' {
+		return &upstreamError{msg: string(v.str)}
+	}
+	return nil
+}
+
+func tenantPrefix(ctx *HandlerContext) []byte {
+	return []byte(ctx.username + ":")
+}
+
+// escapeGlob escapes Redis glob metacharacters so the prefix matches literally.
+func escapeGlob(s string) string {
+	var b strings.Builder
+	for _, r := range s {
+		switch r {
+		case '\\', '*', '?', '[', ']':
+			b.WriteByte('\\')
+		}
+		b.WriteRune(r)
+	}
+	return b.String()
+}
+
+// scanTenantKeys scans all keys under the current tenant prefix in batches.
+func scanTenantKeys(ctx *HandlerContext, count int, batch func(keys [][]byte) error) error {
+	prefix := tenantPrefix(ctx)
+	pattern := escapeGlob(string(prefix)) + "*"
+	cursor := "0"
+	for {
+		v, err := ctx.upstreamValue([][]byte{
+			[]byte("SCAN"), []byte(cursor), []byte("MATCH"), []byte(pattern), []byte("COUNT"), []byte(strconv.Itoa(count)),
+		})
+		if err != nil {
+			return err
+		}
+		if err := checkUpstreamError(v); err != nil {
+			return err
+		}
+		if v.typ != '*' || len(v.array) != 2 || v.array[1].typ != '*' {
+			return readerError("malformed SCAN reply")
+		}
+		cursor = string(v.array[0].str)
+		keys := make([][]byte, 0, len(v.array[1].array))
+		for _, e := range v.array[1].array {
+			if e.typ == '$' && bytes.HasPrefix(e.str, prefix) {
+				keys = append(keys, e.str)
+			}
+		}
+		if len(keys) > 0 {
+			if err := batch(keys); err != nil {
+				return err
+			}
+		}
+		if cursor == "0" {
+			return nil
+		}
+	}
+}
+
+func emulateFlush(ctx *HandlerContext, conn redcon.Conn, args [][]byte) error {
+	if len(args) > 2 {
+		conn.WriteError("ERR syntax error")
+		return nil
+	}
+	err := scanTenantKeys(ctx, 1000, func(keys [][]byte) error {
+		cmd := make([][]byte, 0, len(keys)+1)
+		cmd = append(cmd, []byte("UNLINK"))
+		cmd = append(cmd, keys...)
+		v, err := ctx.upstreamValue(cmd)
+		if err != nil {
+			return err
+		}
+		return checkUpstreamError(v)
+	})
+	if err != nil {
+		return err
+	}
+	conn.WriteString("+OK\r\n")
+	return nil
 }

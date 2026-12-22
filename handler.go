@@ -3,6 +3,7 @@ package main
 import (
 	"bufio"
 	"bytes"
+	"errors"
 	"fmt"
 	"log"
 	"net"
@@ -59,6 +60,11 @@ func (m *Handler) ServeRESP(conn redcon.Conn, cmd redcon.Command) {
 			return
 		}
 		if err := emulatedCommands[command](&context, conn, cmd.Args); err != nil {
+			var ue *upstreamError
+			if errors.As(err, &ue) {
+				conn.WriteError(ue.msg)
+				return
+			}
 			log.Printf("Failed to execute emulated command %s: %v", command, err)
 			conn.Close()
 			return
