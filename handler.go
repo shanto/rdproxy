@@ -121,6 +121,11 @@ func (m *Handler) ServeRESP(conn redcon.Conn, cmd redcon.Command) {
 func (m *Handler) finishResponse(conn redcon.Conn, context *HandlerContext, command string, args [][]byte, response []byte) {
 	success := len(response) > 0 && response[0] != '-'
 
+	if command == "EXEC" || command == "DISCARD" {
+		context.inMulti = false
+		conn.SetContext(*context)
+	}
+
 	if success {
 		switch command {
 		case "AUTH":
@@ -131,9 +136,6 @@ func (m *Handler) finishResponse(conn redcon.Conn, context *HandlerContext, comm
 			}
 		case "MULTI":
 			context.inMulti = true
-			conn.SetContext(*context)
-		case "EXEC", "DISCARD":
-			context.inMulti = false
 			conn.SetContext(*context)
 		}
 	}
