@@ -121,7 +121,7 @@ func emulateFlush(ctx *HandlerContext, conn redcon.Conn, args [][]byte) error {
 	if err != nil {
 		return err
 	}
-	conn.WriteString("+OK\r\n")
+	conn.WriteString("OK")
 	return nil
 }
 
