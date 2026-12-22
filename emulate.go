@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"math/rand"
 	"strconv"
 	"strings"
 
@@ -138,5 +139,33 @@ func emulateDBSize(ctx *HandlerContext, conn redcon.Conn, args [][]byte) error {
 		return err
 	}
 	conn.WriteInt64(int64(count))
+	return nil
+}
+
+func emulateRandomKey(ctx *HandlerContext, conn redcon.Conn, args [][]byte) error {
+	if len(args) != 1 {
+		conn.WriteError("ERR wrong number of arguments for 'randomkey' command")
+		return nil
+	}
+	prefix := tenantPrefix(ctx)
+	var chosen []byte
+	seen := 0
+	err := scanTenantKeys(ctx, 1000, func(keys [][]byte) error {
+		for _, k := range keys {
+			seen++
+			if rand.Intn(seen) == 0 {
+				chosen = append([]byte(nil), k...)
+			}
+		}
+		return nil
+	})
+	if err != nil {
+		return err
+	}
+	if chosen == nil {
+		conn.WriteNull()
+		return nil
+	}
+	conn.WriteBulk(chosen[len(prefix):])
 	return nil
 }

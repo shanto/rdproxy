@@ -47,9 +47,10 @@ var allowedClientSubcommands = map[string]bool{
 
 // Commands that have a dedicated translator in emulate.go.
 var emulatedCommands = map[string]emulateFunc{
-	"FLUSHALL": emulateFlush,
-	"FLUSHDB":  emulateFlush,
-	"DBSIZE":   emulateDBSize,
+	"FLUSHALL":  emulateFlush,
+	"FLUSHDB":   emulateFlush,
+	"DBSIZE":    emulateDBSize,
+	"RANDOMKEY": emulateRandomKey,
 }
 
 // commandPolicy classifies an incoming command. Unknown commands are denied.
