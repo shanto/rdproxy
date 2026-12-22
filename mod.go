@@ -13,11 +13,11 @@ const (
 	ModifyAll          = "all"
 	ModifyExcludeFirst = "exclude_first"
 	ModifyExcludeLast  = "exclude_last"
-	ModifyExcludeOpts  = "exclude_options"
 	ModifyAlternate    = "alternate"
 	ModifySort         = "sort"
 	ModifyEvalStyle    = "eval_style"
 	ModifyScanStyle    = "scan_style"
+	ModifyStoreStyle   = "store_style"
 
 	ReviveFirst  = "first"
 	ReviveSecond = "second"
@@ -59,12 +59,12 @@ var namespacedCommands = map[string]string{
 	"STRLEN": ModifyFirst, "SUBSCRIBE": ModifyAll, "SUNION": ModifyAll, "SUNIONSTORE": ModifyAll,
 	"TTL": ModifyFirst, "TYPE": ModifyFirst, "UNLINK": ModifyAll, "UNSUBSCRIBE": ModifyAll,
 	"ZADD": ModifyFirst, "ZCARD": ModifyFirst, "ZCOUNT": ModifyFirst, "ZINCRBY": ModifyFirst,
-	"ZINTERSTORE": ModifyExcludeOpts, "ZPOPMIN": ModifyFirst, "ZPOPMAX": ModifyFirst,
+	"ZINTERSTORE": ModifyStoreStyle, "ZPOPMIN": ModifyFirst, "ZPOPMAX": ModifyFirst,
 	"ZRANGE": ModifyFirst, "ZRANGEBYSCORE": ModifyFirst, "ZRANGEBYLEX": ModifyFirst,
 	"ZRANK": ModifyFirst, "ZREM": ModifyFirst, "ZREMRANGEBYRANK": ModifyFirst,
 	"ZREMRANGEBYSCORE": ModifyFirst, "ZREMRANGEBYLEX": ModifyFirst, "ZREVRANGE": ModifyFirst,
 	"ZREVRANGEBYSCORE": ModifyFirst, "ZREVRANGEBYLEX": ModifyFirst, "ZREVRANK": ModifyFirst,
-	"ZSCAN": ModifyFirst, "ZSCAN_EACH": ModifyFirst, "ZSCORE": ModifyFirst, "ZUNIONSTORE": ModifyExcludeOpts,
+	"ZSCAN": ModifyFirst, "ZSCAN_EACH": ModifyFirst, "ZSCORE": ModifyFirst, "ZUNIONSTORE": ModifyStoreStyle,
 }
 
 var reviverCommands = map[string]string{
@@ -117,16 +117,17 @@ func modSingleCommand(command, username string, args [][]byte) ([][]byte, revive
 		for i := 1; i < len(args)-1; i++ {
 			args[i] = appendPrefix(args[i])
 		}
-	case ModifyExcludeOpts:
-		if len(args) > 2 && len(args[len(args)-1]) > 0 {
-			// Check if last argument is an option (e.g., weight, aggregate)
-			for i := 1; i < len(args)-1; i++ {
-				args[i] = appendPrefix(args[i])
-			}
-		} else {
-			for i := 1; i < len(args); i++ {
-				args[i] = appendPrefix(args[i])
-			}
+	case ModifyStoreStyle:
+		if len(args) < 4 {
+			return args, nil
+		}
+		args[1] = appendPrefix(args[1])
+		n, err := parseLen(args[2])
+		if err != nil {
+			return args, nil
+		}
+		for i := 3; i < 3+n && i < len(args); i++ {
+			args[i] = appendPrefix(args[i])
 		}
 	case ModifyAlternate:
 		for i := 2; i < len(args); i += 2 {
