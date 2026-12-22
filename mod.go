@@ -28,7 +28,7 @@ const (
 
 // Define namespaced command rules (extracted from redis-namespace)
 var namespacedCommands = map[string]string{
-	"AUTH":   ModifyAuth,
+	"AUTH": ModifyAuth, "MEMORY": ModifyExcludeFirst,
 	"APPEND": ModifyFirst, "BITCOUNT": ModifyFirst, "BITFIELD": ModifyFirst,
 	"BITOP": ModifyExcludeFirst, "BITPOS": ModifyFirst, "BLPOP": ModifyExcludeLast,
 	"BRPOP": ModifyExcludeLast, "BRPOPLPUSH": ModifyExcludeLast, "BZPOPMIN": ModifyExcludeLast,

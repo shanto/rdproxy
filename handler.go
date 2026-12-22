@@ -21,9 +21,11 @@ type Handler struct {
 }
 
 type HandlerContext struct {
-	upstreamConn net.Conn
-	username     string
-	detached     bool
+	upstreamConn   net.Conn
+	upstreamReader *bufio.Reader
+	username       string
+	detached       bool
+	inMulti        bool
 }
 
 func NewHandler(config Config) *Handler {
@@ -39,52 +41,106 @@ func NewHandler(config Config) *Handler {
 
 func (m *Handler) ServeRESP(conn redcon.Conn, cmd redcon.Command) {
 	context, ok := conn.Context().(HandlerContext)
-	if !ok || context.upstreamConn == nil {
+	if !ok || context.upstreamConn == nil || context.upstreamReader == nil {
 		conn.Close()
 		return
 	}
 
-	upConn := context.upstreamConn
 	command := strings.ToUpper(string(cmd.Args[0]))
-	newArgs, reviver := modSingleCommand(command, context.username, cmd.Args)
-	cmd.Args = newArgs
+	policy := commandPolicy(command, cmd.Args)
 
-	// Construct RESP command & send to redis
+	switch policy {
+	case PolicyDeny:
+		conn.WriteError("NOPERM command '" + command + "' is not allowed")
+		return
+	case PolicyEmulate:
+		if context.inMulti {
+			conn.WriteError("ERR command '" + command + "' is not allowed inside MULTI")
+			return
+		}
+		if err := emulatedCommands[command](&context, conn, cmd.Args); err != nil {
+			log.Printf("Failed to execute emulated command %s: %v", command, err)
+			conn.Close()
+			return
+		}
+		conn.SetContext(context)
+		return
+	}
+
+	if policy == PolicyPrefix {
+		var reviver reviverFn
+		cmd.Args, reviver = modSingleCommand(command, context.username, cmd.Args)
+
+		// Construct RESP command & send to redis
+		request := buildRESPCommand(cmd.Args)
+		_, err := context.upstreamConn.Write(request)
+		if err != nil {
+			log.Printf("Failed to send command: %v", err)
+			conn.Close()
+			return
+		}
+
+		// Read response from Redis
+		var b bytes.Buffer
+		reader := newRespReader(context.upstreamReader, &b, reviver)
+		if err = reader.ReadReply(); err != nil {
+			log.Printf("Failed to read response: %v", err)
+			conn.Close()
+			return
+		}
+
+		m.finishResponse(conn, &context, command, cmd.Args, b.Bytes())
+		return
+	}
+
+	// PolicyPass
 	request := buildRESPCommand(cmd.Args)
-	_, err := upConn.Write(request)
-	if err != nil {
+	if _, err := context.upstreamConn.Write(request); err != nil {
 		log.Printf("Failed to send command: %v", err)
 		conn.Close()
 		return
 	}
 
-	// Read response from Redis
 	var b bytes.Buffer
-	reader := newRespReader(bufio.NewReader(upConn), &b, reviver)
-	if err = reader.ReadReply(); err != nil {
+	reader := newRespReader(context.upstreamReader, &b, nil)
+	if err := reader.ReadReply(); err != nil {
 		log.Printf("Failed to read response: %v", err)
 		conn.Close()
 		return
 	}
-	response := b.Bytes()
 
-	if len(response) > 0 && response[0] != '-' {
-		if command == "AUTH" && len(cmd.Args) == 3 {
-			context.username = string(cmd.Args[1])
-			log.Printf("Setting username from AUTH: %s", context.username)
-			conn.SetContext(context)
+	m.finishResponse(conn, &context, command, cmd.Args, b.Bytes())
+}
+
+func (m *Handler) finishResponse(conn redcon.Conn, context *HandlerContext, command string, args [][]byte, response []byte) {
+	success := len(response) > 0 && response[0] != '-'
+
+	if success {
+		switch command {
+		case "AUTH":
+			if len(args) == 3 {
+				context.username = string(args[1])
+				log.Printf("Setting username from AUTH: %s", context.username)
+				conn.SetContext(*context)
+			}
+		case "MULTI":
+			context.inMulti = true
+			conn.SetContext(*context)
+		case "EXEC", "DISCARD":
+			context.inMulti = false
+			conn.SetContext(*context)
 		}
 	}
 
 	// Send response back to client
 	conn.WriteRaw(response)
 
-	if len(response) > 0 && response[0] != '-' && (command == "SUBSCRIBE" || command == "PSUBSCRIBE") {
+	if success && (command == "SUBSCRIBE" || command == "PSUBSCRIBE") {
 		// this will detach connection from this loop
 		context.detached = true
-		conn.SetContext(context)
+		conn.SetContext(*context)
 		dconn := conn.Detach()
-		go m.subscriptionLoop(dconn, upConn)
+		go m.subscriptionLoop(dconn, context.upstreamConn)
 	}
 }
 
@@ -158,8 +214,9 @@ func (m *Handler) AcceptConn(conn redcon.Conn) bool {
 	}
 
 	conn.SetContext(HandlerContext{
-		upstreamConn: redisConn,
-		username:     username,
+		upstreamConn:   redisConn,
+		upstreamReader: bufio.NewReader(redisConn),
+		username:       username,
 	})
 	return true
 }
