@@ -7,17 +7,19 @@ import (
 
 // Command modification types
 const (
-	ModifyAuth         = "auth"
-	ModifyFirst        = "first"
-	ModifyFirstTwo     = "first_two"
-	ModifyAll          = "all"
-	ModifyExcludeFirst = "exclude_first"
-	ModifyExcludeLast  = "exclude_last"
-	ModifyAlternate    = "alternate"
-	ModifySort         = "sort"
-	ModifyEvalStyle    = "eval_style"
-	ModifyScanStyle    = "scan_style"
-	ModifyStoreStyle   = "store_style"
+	ModifyAuth                = "auth"
+	ModifyFirst               = "first"
+	ModifyFirstTwo            = "first_two"
+	ModifyAll                 = "all"
+	ModifyExcludeFirst        = "exclude_first"
+	ModifyExcludeLast         = "exclude_last"
+	ModifyAlternate           = "alternate"
+	ModifySort                = "sort"
+	ModifyEvalStyle           = "eval_style"
+	ModifyScanStyle           = "scan_style"
+	ModifyStoreStyle          = "store_style"
+	ModifyNumKeysStyle        = "num_keys"
+	ModifyTimeoutNumKeysStyle = "timeout_num_keys"
 
 	ReviveFirst  = "first"
 	ReviveSecond = "second"
@@ -65,6 +67,7 @@ var namespacedCommands = map[string]string{
 	"ZREMRANGEBYSCORE": ModifyFirst, "ZREMRANGEBYLEX": ModifyFirst, "ZREVRANGE": ModifyFirst,
 	"ZREVRANGEBYSCORE": ModifyFirst, "ZREVRANGEBYLEX": ModifyFirst, "ZREVRANK": ModifyFirst,
 	"ZSCAN": ModifyFirst, "ZSCAN_EACH": ModifyFirst, "ZSCORE": ModifyFirst, "ZUNIONSTORE": ModifyStoreStyle,
+	"WATCH": ModifyAll, "GETDEL": ModifyFirst, "COPY": ModifyFirstTwo, "LCS": ModifyFirstTwo, "SUBSTR": ModifyFirst, "TOUCH": ModifyAll, "HRANDFIELD": ModifyFirst, "ZRANDMEMBER": ModifyFirst, "SINTERCARD": ModifyNumKeysStyle, "ZINTERCARD": ModifyNumKeysStyle, "ZUNION": ModifyNumKeysStyle, "ZINTER": ModifyNumKeysStyle, "ZDIFF": ModifyNumKeysStyle, "LMPOP": ModifyNumKeysStyle, "ZMPOP": ModifyNumKeysStyle, "BLMPOP": ModifyTimeoutNumKeysStyle, "BZMPOP": ModifyTimeoutNumKeysStyle, "ZDIFFSTORE": ModifyStoreStyle, "ZRANGESTORE": ModifyFirstTwo, "PFADD": ModifyFirst, "PFCOUNT": ModifyAll, "PFMERGE": ModifyAll, "GEOADD": ModifyFirst, "GEODIST": ModifyFirst, "GEOHASH": ModifyFirst, "GEOPOS": ModifyFirst, "GEOSEARCH": ModifyFirst, "GEOSEARCHSTORE": ModifyFirstTwo, "XADD": ModifyFirst, "XLEN": ModifyFirst, "XRANGE": ModifyFirst, "XREVRANGE": ModifyFirst, "XDEL": ModifyFirst, "XTRIM": ModifyFirst, "XACK": ModifyFirst, "XPENDING": ModifyFirst, "XCLAIM": ModifyFirst, "XAUTOCLAIM": ModifyFirst, "XSETID": ModifyFirst,
 }
 
 var reviverCommands = map[string]string{
@@ -150,6 +153,28 @@ func modSingleCommand(command, username string, args [][]byte) ([][]byte, revive
 			if key == "GET" {
 				i += 1
 			}
+		}
+	case ModifyNumKeysStyle:
+		if len(args) < 3 {
+			return args, nil
+		}
+		n, err := parseLen(args[1])
+		if err != nil {
+			return args, nil
+		}
+		for i := 2; i < 2+n && i < len(args); i++ {
+			args[i] = appendPrefix(args[i])
+		}
+	case ModifyTimeoutNumKeysStyle:
+		if len(args) < 4 {
+			return args, nil
+		}
+		n, err := parseLen(args[2])
+		if err != nil {
+			return args, nil
+		}
+		for i := 3; i < 3+n && i < len(args); i++ {
+			args[i] = appendPrefix(args[i])
 		}
 	case ModifyEvalStyle:
 		kpos := 2
