@@ -183,6 +183,13 @@ func modSingleCommand(command, username string, args [][]byte) ([][]byte, revive
 		return args, nil // No reviver needed
 	}
 
+	stripPrefix := func(line []byte) []byte {
+		if bytes.HasPrefix(line, namespacePrefix) {
+			return line[len(namespacePrefix):]
+		}
+		return line
+	}
+
 	var reviver reviverFn
 	switch revType {
 	case ReviveFirst:
@@ -190,18 +197,18 @@ func modSingleCommand(command, username string, args [][]byte) ([][]byte, revive
 			if depth == 1 && pos != 0 {
 				return line
 			}
-			return line[len(namespacePrefix):]
+			return stripPrefix(line)
 		}
 	case ReviveSecond:
 		reviver = func(pos, depth int, line []byte) []byte {
 			if depth == 1 && pos != 1 {
 				return line
 			}
-			return line[len(namespacePrefix):]
+			return stripPrefix(line)
 		}
 	case ReviveAll:
 		reviver = func(pos, depth int, line []byte) []byte {
-			return line[len(namespacePrefix):]
+			return stripPrefix(line)
 		}
 	}
 
