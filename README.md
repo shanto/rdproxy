@@ -59,12 +59,11 @@ This is how it works when it executed serially:
 |SET foo bar| > |GET user:foo bar|
 |KEYS foo:*| > |KEYS user:foo:*|
 |SCAN 0| > |SCAN 0 MATCH user:*|
-|EVAL "return redis.call('KEYS', KEYS[1])" 1 *| > |EVAL "return redis.call('KEYS', KEYS[1])" 1 user:*|
 ```
 
 The return values of some commands like KEYS and SCAN will be "revived" (e.g. from `user:foo:bar` to `foo:bar`) so redis clients wouldn't need to adapt. 
 
-Note that the revival values doesn't work for KEYS ran via EVAL, that means you should only access key names provided via `KEYS` otherwise your lua script won't work properly.
+Lua scripting (`EVAL`, `EVALSHA`, `FCALL`, and friends) is denied because scripts can access arbitrary keys on the shared upstream directly and cannot be reliably translated to the tenant prefix.
 
 ## Command handling
 
@@ -76,7 +75,7 @@ Key-bearing commands are namespaced using the prefix described above. Commands t
   - `DBSIZE`: counted with a `SCAN` over the tenant's keys (O(N)).
   - `RANDOMKEY`: picks a random key from the tenant's keys (O(N)).
   - `PUBSUB CHANNELS`, `PUBSUB NUMSUB`, `PUBSUB SHARDCHANNELS`, `PUBSUB SHARDNUMSUB`: channel names are prefixed and revived like keys. `PUBSUB NUMPAT` is denied because pattern counts cannot be scoped per tenant.
-- **Denied**: everything else, including `CONFIG`, `SCRIPT`, `FUNCTION`, `ACL`, `DEBUG`, `MONITOR`, `SHUTDOWN`, `REPLICAOF`, `CLUSTER`, `SWAPDB`, server persistence commands, and any unknown command. Denied commands return a `NOPERM` error without reaching upstream.
+- **Denied**: everything else, including scripting (`EVAL`, `EVALSHA`, `FCALL`, `SCRIPT`, `FUNCTION`), `CONFIG`, `ACL`, `DEBUG`, `MONITOR`, `SHUTDOWN`, `REPLICAOF`, `CLUSTER`, `SWAPDB`, server persistence commands, and any unknown command. Denied commands return a `NOPERM` error without reaching upstream.
 
 Translated commands are also rejected inside `MULTI` blocks, because they need multiple upstream round-trips and cannot be queued atomically by the proxy.
 

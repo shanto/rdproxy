@@ -57,6 +57,8 @@ var emulatedCommands = map[string]emulateFunc{
 // commandPolicy classifies an incoming command. Unknown commands are denied.
 func commandPolicy(command string, args [][]byte) Policy {
 	switch command {
+	case "EVAL", "EVALSHA", "EVAL_RO", "EVALSHA_RO", "FCALL", "FCALL_RO", "SCRIPT", "FUNCTION":
+		return PolicyDeny
 	case "MEMORY":
 		if len(args) > 1 && strings.ToUpper(string(args[1])) == "USAGE" {
 			return PolicyPrefix
